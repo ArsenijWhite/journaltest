@@ -991,6 +991,7 @@ window.WINNER_BADGES = {};
                 Давай познакомимся
                 <svg viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
             </button>
+            <div id="onbStatus" role="status" style="max-width:320px;margin:14px auto 0;padding:0 16px;text-align:center;font-size:13px;line-height:1.5;color:#fca5a5;"></div>
         </div>
 
         <div class="onb-meet" id="stageGroup">
@@ -1332,7 +1333,15 @@ window.WINNER_BADGES = {};
             var timer = setTimeout(function() { ctl.abort(); }, api === 'admin_send' ? 90000 : 20000);
             // text/plain: без preflight-запроса, который Apps Script не обрабатывает
             return fetch(API_DB, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), signal: ctl.signal })
-                .then(function(r) { clearTimeout(timer); return r.json(); });
+                .then(function(r) { return r.text(); })
+                .then(function(t) {
+                    clearTimeout(timer);
+                    try { return JSON.parse(t); }
+                    catch (e) { throw new Error('сервер ответил не данными («' + t.slice(0, 40) + '»). Обычно это значит, что не развёрнута новая версия скрипта'); }
+                }, function(e) {
+                    clearTimeout(timer);
+                    throw new Error(e.name === 'AbortError' ? 'сервер не ответил за отведённое время' : 'нет доступа к скрипту: проверьте интернет и доступ «Все» в развёртывании');
+                });
         };
 
         window.haptic = function(style) {
@@ -1779,7 +1788,8 @@ window.addEventListener('resize', function() { if (splash.active) splashLayout()
         'use strict';
 
         var API_JOURNAL = '';   // задаётся выбранной группой
-        var API_ABSENCES = '';
+        var API_ABSENCES = 'https://script.google.com/macros/s/AKfycbyux4wfN_lVoodDq-JHHjbYAGuJys_DsZ2mADyUGdw1MERG-iZK833dN0tSzI7lq_QeZg/exec';
+        var ABSENCES_GROUP = '86РТК';   // таблица отгулов ведётся только для этой группы
         var PROXY_URL = 'https://schedule-proxy.arsenijbro5.workers.dev/';
         var APP_VERSION = '3.5.0';
         var DAYS_RU = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота'];
@@ -2552,7 +2562,7 @@ window.addEventListener('resize', function() { if (splash.active) splashLayout()
 
             Promise.all([
                 fetch(API_JOURNAL, { signal: controller.signal }).then(function(r) { return r.json(); }),
-                fetch(API_ABSENCES, { signal: controller.signal }).then(function(r) { return r.json(); })
+                (currentGroup === ABSENCES_GROUP ? fetch(API_ABSENCES, { signal: controller.signal }).then(function(r) { return r.json(); }).catch(function() { return []; }) : [])
             ]).then(function(results) {
                 clearTimeout(timeoutId);
                 if (seq !== loadSeq) return;
@@ -3326,14 +3336,13 @@ function renderTabBarFrost() {
         function setGroup(code) {
             var g = findGroup(code);
             if (!g) return;
-            var changed = currentGroup !== g.code || API_JOURNAL !== g.journal_url || API_ABSENCES !== g.absences_url;
+            var changed = currentGroup !== g.code || API_JOURNAL !== g.journal_url ;
             currentGroup = g.code;
             var sub = document.querySelector('.home-subtitle');
             if (sub) sub.textContent = g.code + ' • электронный журнал';
             try { localStorage.setItem(STORAGE_KEY_GROUP, g.code); } catch(e) {}
             if (!changed) return;
             API_JOURNAL = g.journal_url;
-            API_ABSENCES = g.absences_url;
             CACHE_KEY = 'journal_rtk_v35_' + g.code;
             loadSeq++;
             isLoading = false;
@@ -3383,7 +3392,8 @@ function renderTabBarFrost() {
 
         function fetchBootstrap() {
             return window.rtkApi('bootstrap', { group: currentGroup || '' }).then(function(d) {
-                if (!d.ok) throw new Error(d.error || 'bootstrap');
+                if (!d.ok) throw new Error(d.message || d.error || 'неизвестная ошибка');
+                if (!d.groups) throw new Error('развёрнута старая версия скрипта');
                 try { localStorage.setItem(BOOT_KEY, JSON.stringify({ uid: window.__reportState.userId, data: d })); } catch(e) {}
                 return d;
             });
@@ -3404,13 +3414,28 @@ function renderTabBarFrost() {
                 refreshBootstrap();
                 return;
             }
+            connect();
+        }
+
+        // первое подключение: состояние видно прямо на экране знакомства
+        function connect() {
+            introState('loading');
             fetchBootstrap().then(function(d) {
+                introState('ready');
                 applyBootstrap(d);
                 if (!ACCESS_BLOCKED) boot();
             }).catch(function(e) {
                 window.logError('Bootstrap', e.message);
-                showError('Нет связи с базой журнала');
+                introState('error', e.message);
             });
+        }
+
+        function introState(state, reason) {
+            var btn = document.getElementById('startMeetBtn');
+            btn.firstChild.textContent = state === 'loading' ? 'Подключаюсь… ' : state === 'error' ? 'Повторить ' : 'Давай познакомимся ';
+            btn.disabled = state === 'loading';
+            btn.onclick = state === 'error' ? connect : null;
+            document.getElementById('onbStatus').textContent = state === 'error' ? 'Не получилось подключиться: ' + reason + '.' : '';
         }
 
         document.getElementById('announceClose').addEventListener('click', function() {

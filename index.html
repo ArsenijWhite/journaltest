@@ -675,8 +675,8 @@ body.user-blocked { overflow: hidden !important; }
     overflow-y: auto;
 }
 .admin-panel.open { display: block; }
-#banFab { right: auto; left: 16px; background: #dc2626; font-size: 22px; align-items: center; justify-content: center; }
-#banFab.visible { display: flex; }
+#adminPanel .btn-open-ban { display: flex; justify-content: space-between; width: 100%; margin-top: 12px; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--glass-border); background: rgba(255,255,255,0.04); color: var(--text); font-size: 14px; cursor: pointer; }
+#banPanel .back-ban { margin-right: 4px; background: none; border: 0; color: var(--muted); font-size: 24px; line-height: 1; cursor: pointer; }
 #adminPanel, #banPanel { max-height: 75vh; overflow-y: auto; }
 #banPanel .ban-field { min-height: 0; margin-bottom: 8px; }
 #banPanel .ban-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -1243,12 +1243,12 @@ window.WINNER_BADGES = {};
                 <button class="btn-cancel" id="adminCancel">Отмена</button>
             </div>
             <div class="admin-status" id="adminStatus"></div>
+            <button class="btn-open-ban" id="openBan"><span>⛔ Блокировки</span><span>›</span></button>
         </div>
 
         <!-- ПАНЕЛЬ БЛОКИРОВОК -->
-        <div class="admin-fab" id="banFab" role="button" aria-label="Блокировки">⛔</div>
         <div class="admin-panel" id="banPanel">
-            <div class="admin-title">⛔ Блокировки <span class="close-admin" id="closeBan">✕</span></div>
+            <div class="admin-title"><button class="back-ban" id="backBan" aria-label="Назад">‹</button> Блокировки <span class="close-admin" id="closeBan">✕</span></div>
             <input class="admin-input ban-field" id="banWho" placeholder="Фамилия, имя, @юзернейм или ID" autocomplete="off">
             <div id="banMatches"></div>
             <input class="admin-input ban-field" id="banWhy" placeholder="Причина (пользователь её увидит)">
@@ -3396,7 +3396,6 @@ function renderTabBarFrost() {
             applyGroupFilter();
             document.getElementById('fabReport').style.display = d.reports ? '' : 'none';
             document.getElementById('adminFab').classList.toggle('visible', isAdmin);
-            document.getElementById('banFab').classList.toggle('visible', isAdmin);
             var note = document.getElementById('announceBar');
             var text = (d.settings && d.settings.announcement) || '';
             var closed = '';
@@ -3640,7 +3639,7 @@ function renderTabBarFrost() {
                 });
             }).catch(function(e) { banStatus('❌ ' + e.message, false); });
         }
-        document.getElementById('banFab').addEventListener('click', function() {
+        document.getElementById('openBan').addEventListener('click', function() {
             window.haptic('medium');
             document.getElementById('adminPanel').classList.remove('open');
             document.getElementById('banPanel').classList.add('open');
@@ -3648,6 +3647,10 @@ function renderTabBarFrost() {
             loadPeople();
         });
         document.getElementById('closeBan').addEventListener('click', function() { document.getElementById('banPanel').classList.remove('open'); });
+        document.getElementById('backBan').addEventListener('click', function() {
+            document.getElementById('banPanel').classList.remove('open');
+            document.getElementById('adminPanel').classList.add('open');
+        });
         document.getElementById('banWho').addEventListener('input', showMatches);
         document.querySelectorAll('#banPanel [data-block]').forEach(function(btn) {
             btn.addEventListener('click', function() {
